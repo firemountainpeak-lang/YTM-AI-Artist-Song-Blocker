@@ -1,5 +1,5 @@
 /*
- * YTM Ward - Popup Script (Counter Version)
+ * YTM Ward - Popup Script v1.5
  * Created by Spirit Flame
  */
 
@@ -20,8 +20,12 @@ let currentTab = 'keywords';
 const KEYS = {
     keywords: 'blockedKeywords',
     songs: 'blockedTracks',
-    artists: 'blockedArtists'
+    artists: 'blockedArtists',
+    allowed: 'allowedArtists'
 };
+
+// Your own lists; the AI list is a cache and is not exported
+const USER_KEYS = Object.values(KEYS);
 
 // --- UTILS ---
 
@@ -40,102 +44,104 @@ function getDisplayText(item) {
 
 function safeSort(items) {
     if (!Array.isArray(items)) return [];
-    return items.sort((a, b) => {
-        const textA = getDisplayText(a).toLowerCase();
-        const textB = getDisplayText(b).toLowerCase();
-        return textA.localeCompare(textB);
-    });
+    return items.sort((a, b) => getDisplayText(a).toLowerCase().localeCompare(getDisplayText(b).toLowerCase()));
+}
+
+function emptyRow(text, color = '#555') {
+    const li = document.createElement('li');
+    li.style.justifyContent = 'center';
+    li.style.color = color;
+    li.textContent = text;
+    return li;
 }
 
 // --- RENDERING ---
 
 function render() {
     list.innerHTML = '';
-    
-    // AI TAB (Counter View)
+
     if (currentTab === 'ai') {
         inputArea.style.display = 'none';
-        fetchAIList(); 
+        showAIList();
         return;
     }
 
-    // LOCAL TABS (List View)
     inputArea.style.display = 'flex';
     const key = KEYS[currentTab];
-    
+
     chrome.storage.local.get([key], (res) => {
-        let items = res[key] || [];
-        items = safeSort(items);
-        
+        const items = safeSort(res[key] || []);
         list.innerHTML = '';
+
         if (items.length === 0) {
-            list.innerHTML = '<li style="justify-content:center; color:#555;">List is empty.</li>';
+            list.appendChild(emptyRow(currentTab === 'allowed'
+                ? 'Add real artists that share a name with an AI act.'
+                : 'List is empty.'));
             return;
         }
 
         items.forEach(item => {
             const li = document.createElement('li');
-            li.innerHTML = `<span>${getDisplayText(item)}</span><span class="delete-btn">✖</span>`;
-            
-            li.querySelector('.delete-btn').onclick = () => {
-                removeItem(key, item);
-            };
+            const label = document.createElement('span');
+            label.textContent = getDisplayText(item);
+            const del = document.createElement('span');
+            del.className = 'delete-btn';
+            del.textContent = '✖';
+            del.onclick = () => removeItem(key, item);
+            li.append(label, del);
             list.appendChild(li);
         });
     });
 }
 
-// --- LOGIC ---
+// --- AI LIST ---
 
-function fetchAIList() {
-    list.innerHTML = '<li style="justify-content:center; color:#888;">Checking Database...</li>';
-    
-    const url = 'https://raw.githubusercontent.com/xoundbyte/soul-over-ai/main/dist/artists.json';
-    const t = new Date().getTime(); 
-    
-    fetch(`${url}?t=${t}`)
-        .then(r => {
-            if(!r.ok) throw new Error(`HTTP ${r.status}`);
-            return r.json();
-        })
-        .then(data => {
-            let raw = [];
-            if (Array.isArray(data)) raw = data;
-            else if (data.artists) raw = data.artists;
-            else raw = Object.values(data).flat();
+function showAIList() {
+    chrome.storage.local.get(['aiArtists', 'aiSyncedAt', 'aiSource', 'aiSyncError'], (res) => {
+        const count = (res.aiArtists || []).length;
+        const synced = res.aiSyncedAt ? new Date(res.aiSyncedAt).toLocaleString() : 'never';
+        const error = res.aiSyncError ? `Last sync failed: ${res.aiSyncError}` : '';
 
-            const count = raw.length;
-            
-            // NEW SUMMARY VIEW
-            list.innerHTML = `
-                <li style="display:block; text-align:center; padding-top:60px; border-bottom:none; pointer-events:none;">
-                    <div style="font-size:48px; font-weight:800; color:#ff4444; line-height:1;">${count}</div>
-                    <div style="font-size:12px; font-weight:bold; color:#aaa; margin-top:5px; text-transform:uppercase; letter-spacing:1px;">AI Artists Blocked</div>
-                    <div style="font-size:10px; color:#555; margin-top:20px;">Source: Soul Over AI Database</div>
-                </li>
-            `;
-            
-            showStatus('Database Sync Active', '#4caf50');
-        })
-        .catch(e => {
-            list.innerHTML = `<li style="justify-content:center; color:#ff4444;">Connection Failed: ${e.message}</li>`;
-        });
+        list.innerHTML = '';
+        const li = document.createElement('li');
+        li.style.cssText = 'display:block; text-align:center; padding-top:50px; border-bottom:none; pointer-events:none;';
+        li.innerHTML = `
+            <div style="font-size:48px; font-weight:800; color:#ff4444; line-height:1;"></div>
+            <div style="font-size:12px; font-weight:bold; color:#aaa; margin-top:5px; text-transform:uppercase; letter-spacing:1px;">AI Artists Blocked</div>
+            <div style="font-size:10px; color:#555; margin-top:20px;"></div>
+            <div style="font-size:10px; color:#555; margin-top:4px;"></div>
+            <div style="font-size:10px; color:#ff4444; margin-top:4px;"></div>`;
+        const [num, , source, when, err] = li.children;
+        num.textContent = count;
+        source.textContent = `Source: ${res.aiSource || 'Spotify AI Blocker community list (CennoxX)'}`;
+        when.textContent = `Last synced: ${synced}`;
+        err.textContent = error;
+        list.appendChild(li);
+    });
 }
+
+function syncAIList() {
+    list.innerHTML = '';
+    list.appendChild(emptyRow('Downloading AI list...', '#888'));
+    chrome.runtime.sendMessage({ type: 'sync-ai', force: true }, (result) => {
+        if (result && result.ok) showStatus(`AI list updated: ${result.count} artists.`, '#4caf50');
+        else showStatus(`Update failed: ${(result && result.error) || 'no response'}`, '#ff4444');
+        showAIList();
+    });
+}
+
+// --- LOGIC ---
 
 function addItem() {
     const val = input.value.trim();
     if (!val) return;
-    
+
     const key = KEYS[currentTab];
     chrome.storage.local.get([key], (res) => {
         const items = res[key] || [];
-        
-        const newItem = (currentTab === 'songs') 
-            ? { title: val, artist: "Manual Entry" } 
-            : val;
+        const newItem = (currentTab === 'songs') ? { title: val, artist: 'Manual Entry' } : val;
+        const exists = items.some(i => getDisplayText(i).toLowerCase() === getDisplayText(newItem).toLowerCase());
 
-        const exists = items.some(i => getDisplayText(i) === getDisplayText(newItem));
-        
         if (!exists) {
             items.push(newItem);
             chrome.storage.local.set({ [key]: items }, () => {
@@ -151,8 +157,7 @@ function addItem() {
 
 function removeItem(key, val) {
     chrome.storage.local.get([key], (res) => {
-        let items = res[key] || [];
-        items = items.filter(i => getDisplayText(i) !== getDisplayText(val));
+        const items = (res[key] || []).filter(i => getDisplayText(i) !== getDisplayText(val));
         chrome.storage.local.set({ [key]: items }, render);
     });
 }
@@ -165,22 +170,22 @@ tabs.forEach(tab => {
         tab.classList.add('active');
         currentTab = tab.dataset.tab;
         input.value = '';
-        input.placeholder = `Add to ${currentTab}...`;
+        input.placeholder = currentTab === 'allowed' ? 'Artist to never block as AI...' : `Add to ${currentTab}...`;
         render();
     };
 });
 
 addBtn.onclick = addItem;
-input.addEventListener('keypress', e => { if(e.key === 'Enter') addItem(); });
+input.addEventListener('keypress', e => { if (e.key === 'Enter') addItem(); });
 
 btnRefresh.onclick = () => {
-    if(currentTab === 'ai') fetchAIList();
+    if (currentTab === 'ai') syncAIList();
     else render();
 };
 
 btnExport.onclick = () => {
-    chrome.storage.local.get(null, (data) => {
-        const blob = new Blob([JSON.stringify(data, null, 2)], {type : 'application/json'});
+    chrome.storage.local.get(USER_KEYS, (data) => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -194,16 +199,18 @@ btnImport.onclick = () => fileInput.click();
 fileInput.onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    
+
     const reader = new FileReader();
     reader.onload = (event) => {
         try {
             const data = JSON.parse(event.target.result);
-            chrome.storage.local.set(data, () => {
+            const lists = {};
+            USER_KEYS.forEach(k => { if (Array.isArray(data[k])) lists[k] = data[k]; });
+            chrome.storage.local.set(lists, () => {
                 render();
                 showStatus('Import Successful.', '#4caf50');
             });
-        } catch(err) {
+        } catch (err) {
             showStatus('Invalid JSON File.', '#ff4444');
         }
     };
