@@ -1,5 +1,5 @@
 /*
- * YTM Ward - Production Engine v1.5
+ * YTM Ward - Production Engine v1.6
  * - One block action per song: dislike, wait for YouTube Music to move on, click Next only if it didn't
  * - AI artists come from a daily-synced community list (see background.js)
  * - Artists are matched by exact name, keywords as whole words

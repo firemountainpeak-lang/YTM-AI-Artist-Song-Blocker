@@ -61,7 +61,7 @@ async function syncAiList(force = false) {
     }
 }
 
-// Before v1.5 the "Block artist" button saved the whole byline ("Artist • Album • 2024").
+// Before v1.6 the "Block artist" button saved the whole byline ("Artist • Album • 2024").
 // Keep only the artist part so the block applies to every song by that artist.
 async function migrateBlockedArtists() {
     const { blockedArtists } = await chrome.storage.local.get(['blockedArtists']);

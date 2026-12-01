@@ -1,5 +1,5 @@
 /*
- * YTM Ward - Popup Script v1.5
+ * YTM Ward - Popup Script v1.6
  * Created by Spirit Flame
  */
 
