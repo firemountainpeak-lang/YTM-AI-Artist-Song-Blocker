@@ -1,15 +1,19 @@
 {
   "manifest_version": 3,
   "name": "YTM AI Artist & Song Blocker",
-  "version": "1.4",
-  "description": "Block specific artists and keywords on YouTube Music. Automatically Take control over AI slop with Soul Over AI integration",
+  "version": "1.7",
+  "description": "Block specific artists, songs and keywords on YouTube Music, and automatically skip known AI artists using a daily-updated community list.",
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "https://music.youtube.com/*",
-    "https://raw.githubusercontent.com/xoundbyte/soul-over-ai/*"
+    "https://raw.githubusercontent.com/CennoxX/spotify-ai-blocker/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Manage Block List"
