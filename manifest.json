@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YTM AI Artist & Song Blocker",
-  "version": "1.6",
+  "version": "1.7",
   "description": "Block specific artists, songs and keywords on YouTube Music, and automatically skip known AI artists using a daily-updated community list.",
   "permissions": [
     "storage",

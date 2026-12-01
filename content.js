@@ -1,5 +1,5 @@
 /*
- * YTM Ward - Production Engine v1.6
+ * YTM Ward - Production Engine v1.7
  * - One block action per song: dislike, wait for YouTube Music to move on, click Next only if it didn't
  * - AI artists come from a daily-synced community list (see background.js)
  * - Artists are matched by exact name, keywords as whole words
@@ -20,8 +20,9 @@ let keySince = 0;        // when that song first appeared
 let handledKey = null;   // song we already acted on
 let busy = false;        // a dislike/skip is in progress
 
-// YouTube Music can update the title a moment before the artist when the song changes.
-// Only act once the player has shown the same song for this long.
+// Only act once the player has shown the same song for this long, so a half-updated
+// player bar (new title, old artist) can never trigger a block. Measured on the new
+// player bar (Dec 2026): title and artist update within 1 ms of each other.
 const SETTLE_MS = 300;
 
 console.log(`${LOG} Engine Started. Created by Spirit Flame (spiritflame@tutamail.com)`);

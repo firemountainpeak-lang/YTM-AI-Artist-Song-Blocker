@@ -1,4 +1,4 @@
-New in V1.6
+New in V1.7
 
 * **New AI database:** Soul Over AI has been retired (it moved to Zoundhub, which has no open data file). The extension now uses the [Spotify AI Blocker community list](https://github.com/CennoxX/spotify-ai-blocker) by CennoxX, about 11,000 AI artists, updated daily. It already includes the Soul Over AI / Zoundhub and loved.music entries.
 * **No more extra skips:** each blocked song gets one action. The extension dislikes it, waits for YouTube Music to move on by itself, and only clicks Next if it didn't. The next song is never skipped by accident.
