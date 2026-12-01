@@ -6,6 +6,8 @@ New in V1.6
 * **Allow list:** a new **Allow** tab for real artists who share a name with an AI act.
 * **Exact artist matching** for the AI list, including collaborations ("Real Band & AI Artist").
 * The AI list is cached locally and refreshed twice a day in the background.
+* **Old backups still work:** backups from every earlier version (v1.0 to v1.4) import cleanly. Old "Artist • Album • Year" entries are tidied up, and v1.0's built-in copy of the old AI database is dropped.
+* **Japanese, Chinese and Thai keywords** now match inside titles (these languages have no spaces between words).
 * **Works with the new YouTube Music player bar** (late 2026 redesign) as well as the old one. The 🚫 buttons now sit next to like/dislike.
 
 New in V1.3

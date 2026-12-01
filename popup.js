@@ -24,8 +24,8 @@ const KEYS = {
     allowed: 'allowedArtists'
 };
 
-// Your own lists; the AI list is a cache and is not exported
-const USER_KEYS = Object.values(KEYS);
+// Your own lists; the AI list is a cache and is not exported (WARD_LISTS comes from lists.js)
+const USER_KEYS = WARD_LISTS;
 
 // --- UTILS ---
 
@@ -202,17 +202,28 @@ fileInput.onchange = (e) => {
 
     const reader = new FileReader();
     reader.onload = (event) => {
+        let data;
         try {
-            const data = JSON.parse(event.target.result);
-            const lists = {};
-            USER_KEYS.forEach(k => { if (Array.isArray(data[k])) lists[k] = data[k]; });
-            chrome.storage.local.set(lists, () => {
-                render();
-                showStatus('Import Successful.', '#4caf50');
-            });
+            data = JSON.parse(String(event.target.result).replace(/^\uFEFF/, ''));
         } catch (err) {
             showStatus('Invalid JSON File.', '#ff4444');
+            fileInput.value = '';
+            return;
         }
+        // Works with backups from every version: old formats are cleaned up (see lists.js)
+        const lists = wardNormalizeLists(data);
+        const found = Object.keys(lists);
+        if (!found.length) {
+            showStatus('No block lists found in this file.', '#ff4444');
+            fileInput.value = '';
+            return;
+        }
+        chrome.storage.local.set(lists, () => {
+            const total = found.reduce((n, k) => n + lists[k].length, 0);
+            render();
+            showStatus(`Imported ${total} entries.`, '#4caf50');
+            fileInput.value = ''; // allow importing the same file again
+        });
     };
     reader.readAsText(file);
 };

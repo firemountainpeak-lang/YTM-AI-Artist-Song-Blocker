@@ -16,8 +16,13 @@ let rules = {
 };
 
 let currentKey = null;   // song currently in the player bar
+let keySince = 0;        // when that song first appeared
 let handledKey = null;   // song we already acted on
 let busy = false;        // a dislike/skip is in progress
+
+// YouTube Music can update the title a moment before the artist when the song changes.
+// Only act once the player has shown the same song for this long.
+const SETTLE_MS = 300;
 
 console.log(`${LOG} Engine Started. Created by Spirit Flame (spiritflame@tutamail.com)`);
 
@@ -49,9 +54,13 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isText = v => typeof v === 'string' && v.trim().length > 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Whole-word match that also works for terms like "(sped up)" and non-Latin text
+// Whole-word match that also works for terms like "(sped up)" and non-Latin text.
+// Chinese, Japanese and Thai don't put spaces between words, so there a term matches anywhere.
+const NO_SPACES_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 function wordRegex(term) {
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term.trim())}(?![\\p{L}\\p{N}])`, 'iu');
+    const safe = escapeRe(term.trim());
+    if (NO_SPACES_SCRIPT.test(term)) return new RegExp(safe, 'iu');
+    return new RegExp(`(?<![\\p{L}\\p{N}])${safe}(?![\\p{L}\\p{N}])`, 'iu');
 }
 
 // "Artist • Album • 2024" -> "Artist"
@@ -99,13 +108,13 @@ async function loadRules() {
     rules.artists = new Set((d.blockedArtists || []).filter(isText).map(a => norm(artistPart(a))).filter(Boolean));
     rules.allowed = new Set((d.allowedArtists || []).filter(isText).map(norm));
     rules.ai = new Set((d.aiArtists || []).filter(isText).map(norm));
-    rules.keywords = (d.blockedKeywords || []).filter(isText).map(k => ({ term: k.trim(), re: wordRegex(k) }));
+    rules.keywords = (d.blockedKeywords || []).filter(isText).map(k => ({ term: k.trim(), re: wordRegex(norm(k)) }));
     rules.tracks = (d.blockedTracks || []).map(t => {
         const title = typeof t === 'string' ? t : (t && t.title);
         if (!isText(title)) return null;
         const artist = (t && typeof t === 'object' && isText(t.artist) && t.artist !== 'Manual Entry') ? norm(artistPart(t.artist)) : null;
         // Songs typed in by hand match as whole words in the title; songs blocked from the player match exactly
-        return { title: norm(title), artist, re: artist ? null : wordRegex(title) };
+        return { title: norm(title), artist, re: artist ? null : wordRegex(norm(title)) };
     }).filter(Boolean);
 
     console.log(`${LOG} Rules loaded: ${rules.artists.size} artists, ${rules.keywords.length} keywords, ${rules.tracks.length} songs, ${rules.ai.size} AI artists, ${rules.allowed.size} allowed.`);
@@ -139,13 +148,13 @@ const currentSongKey = () => songKey(getSongInfo());
 function findMatch(song) {
     const names = song.artists.map(norm);
     const title = norm(song.title);
-    const text = `${song.artistLine} ${song.title}`;
+    const text = norm(`${song.artistLine} ${song.title}`);
 
     const artist = names.find(n => rules.artists.has(n));
     if (artist) return `blocked artist "${artist}"`;
 
     const track = rules.tracks.find(t =>
-        t.re ? t.re.test(song.title) : (t.title === title && names.includes(t.artist)));
+        t.re ? t.re.test(title) : (t.title === title && names.includes(t.artist)));
     if (track) return `blocked song "${track.title}"`;
 
     const keyword = rules.keywords.find(k => k.re.test(text));
@@ -201,9 +210,16 @@ async function checkCurrentSong() {
     const key = songKey(song);
     if (key !== currentKey) {
         currentKey = key;
+        keySince = Date.now();
         handledKey = null; // a new song starts with a clean slate
     }
     if (handledKey === key) return;
+    const waited = Date.now() - keySince;
+    if (waited < SETTLE_MS) {
+        clearTimeout(checkTimer);
+        checkTimer = setTimeout(checkCurrentSong, SETTLE_MS - waited + 20);
+        return;
+    }
 
     const reason = findMatch(song);
     if (!reason) return;
@@ -216,7 +232,7 @@ async function checkCurrentSong() {
     } finally {
         busy = false;
     }
-    checkCurrentSong(); // the next song might be blocked too
+    scheduleCheck(); // the next song might be blocked too
 }
 
 let checkTimer = null;

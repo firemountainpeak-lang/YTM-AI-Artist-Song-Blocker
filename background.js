@@ -4,6 +4,8 @@
  * Created by Spirit Flame
  */
 
+if (typeof importScripts === 'function') importScripts('lists.js');
+
 const AI_SOURCE = {
     name: 'Spotify AI Blocker community list (CennoxX)',
     url: 'https://raw.githubusercontent.com/CennoxX/spotify-ai-blocker/main/SpotifyAiArtists.csv'
@@ -61,16 +63,13 @@ async function syncAiList(force = false) {
     }
 }
 
-// Before v1.6 the "Block artist" button saved the whole byline ("Artist • Album • 2024").
-// Keep only the artist part so the block applies to every song by that artist.
-async function migrateBlockedArtists() {
-    const { blockedArtists } = await chrome.storage.local.get(['blockedArtists']);
-    if (!Array.isArray(blockedArtists)) return;
-    const cleaned = [...new Set(blockedArtists
-        .filter(a => typeof a === 'string')
-        .map(a => a.split('•')[0].trim())
-        .filter(Boolean))];
-    await chrome.storage.local.set({ blockedArtists: cleaned });
+// Clean up lists saved by earlier versions (see lists.js), e.g. "Artist • Album • 2024" -> "Artist",
+// and drop v1.0's own copy of the old AI database.
+async function migrateStorage() {
+    const data = await chrome.storage.local.get(WARD_LISTS);
+    const cleaned = wardNormalizeLists(data);
+    if (Object.keys(cleaned).length) await chrome.storage.local.set(cleaned);
+    await chrome.storage.local.remove(WARD_LEGACY_KEYS);
 }
 
 async function ensureAlarm() {
@@ -79,7 +78,7 @@ async function ensureAlarm() {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-    await migrateBlockedArtists();
+    await migrateStorage();
     await ensureAlarm();
     await syncAiList(true);
 });
@@ -100,4 +99,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 });
 
-if (typeof module !== 'undefined') module.exports = { parseArtistNames, syncAiList, migrateBlockedArtists };
+if (typeof module !== 'undefined') module.exports = { parseArtistNames, syncAiList, migrateStorage };
