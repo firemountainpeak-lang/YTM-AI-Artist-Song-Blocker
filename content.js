@@ -21,6 +21,27 @@ let busy = false;        // a dislike/skip is in progress
 
 console.log(`${LOG} Engine Started. Created by Spirit Flame (spiritflame@tutamail.com)`);
 
+// ---------- page layout ----------
+// YouTube Music has two player layouts: the newer "miniplayer" bar (late 2026) and the older player bar.
+const SEL = {
+    bar: 'ytmusic-miniplayer, ytmusic-player-bar',
+    title: ['ytmusic-miniplayer .ytmusicTrackInfoTitle', 'ytmusic-player-bar .title'],
+    byline: ['ytmusic-miniplayer .ytmusicTrackInfoBylineItem', 'ytmusic-player-bar .byline'],
+    dislike: ['ytmusic-miniplayer dislike-button-view-model button',
+              'ytmusic-player-bar #button-shape-dislike button', 'ytmusic-player-bar .dislike button',
+              'ytmusic-player-bar .dislike', 'ytmusic-player-bar button[aria-label="Dislike"]'],
+    next: ['ytmusic-miniplayer .ytmusicPlayerControlsNextButton button',
+           'ytmusic-player-bar .next-button button', 'ytmusic-player-bar .next-button']
+};
+const first = selectors => {
+    for (const s of selectors) { const el = document.querySelector(s); if (el) return el; }
+    return null;
+};
+const all = selectors => {
+    for (const s of selectors) { const els = [...document.querySelectorAll(s)]; if (els.length) return els; }
+    return [];
+};
+
 // ---------- helpers ----------
 
 const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -93,19 +114,19 @@ async function loadRules() {
 // ---------- player ----------
 
 function getSongInfo() {
-    const titleEl = document.querySelector('ytmusic-player-bar .title');
-    const bylineEl = document.querySelector('ytmusic-player-bar .byline');
-    if (!titleEl || !bylineEl) return null;
+    const titleEl = first(SEL.title);
+    const bylineEls = all(SEL.byline);
+    if (!titleEl || !bylineEls.length) return null;
 
     const title = titleEl.textContent.trim();
-    const artistLine = artistPart(bylineEl.textContent);
-    if (!title) return null;
+    const bylineText = bylineEls.map(e => e.textContent.trim()).filter(Boolean).join(' • ');
+    const artistLine = artistPart(bylineText);
+    if (!title || !artistLine) return null;
 
     // Artist links in the byline give exact names; fall back to splitting the text
-    const linked = [...bylineEl.querySelectorAll('a')]
-        .filter(a => /channel\/|browse\/UC/.test(a.getAttribute('href') || ''))
+    const linked = bylineEls.flatMap(e => [...e.querySelectorAll('a')])
         .map(a => a.textContent.trim())
-        .filter(Boolean);
+        .filter(name => name && artistLine.includes(name)); // skip album/view-count links
     const individual = linked.length ? linked : splitArtists(artistLine);
     const artists = [...new Set([artistLine, ...individual])].filter(Boolean);
 
@@ -138,24 +159,18 @@ function findMatch(song) {
 }
 
 function findDislikeButton() {
-    const bar = document.querySelector('ytmusic-player-bar');
-    if (!bar) return null;
-    return bar.querySelector('#button-shape-dislike button') ||
-        bar.querySelector('.dislike button') ||
-        bar.querySelector('.dislike') ||
-        bar.querySelector('button[aria-label="Dislike"]');
+    return first(SEL.dislike);
 }
 
 function isDisliked(btn) {
     const renderer = document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer');
     return btn.getAttribute('aria-pressed') === 'true' ||
         !!btn.closest('.dislike[aria-pressed="true"]') ||
-        (renderer && renderer.getAttribute('like-status') === 'DISLIKE');
+        !!(renderer && renderer.getAttribute('like-status') === 'DISLIKE');
 }
 
 function clickNext() {
-    const next = document.querySelector('ytmusic-player-bar .next-button button') ||
-        document.querySelector('ytmusic-player-bar .next-button');
+    const next = first(SEL.next);
     if (next) simulateClick(next);
     return !!next;
 }
@@ -229,9 +244,13 @@ function createButton(text, onClick) {
 function injectButtons() {
     if (document.getElementById('ytm-ward-controls')) return;
 
-    const threeDots = document.querySelector('ytmusic-player-bar .middle-controls-buttons ytmusic-menu-renderer') ||
+    // New layout: just before the "more" (3 dots) button on the right. Old layout: next to the 3 dots menu.
+    const newMenu = document.querySelector('ytmusic-miniplayer .ytMusicMiniPlayerMenuButton');
+    const oldMenu = document.querySelector('ytmusic-player-bar .middle-controls-buttons ytmusic-menu-renderer') ||
         document.querySelector('ytmusic-player-bar ytmusic-menu-renderer');
-    const targetParent = threeDots ? threeDots.parentNode : document.querySelector('ytmusic-player-bar .middle-controls-buttons');
+    const targetParent = newMenu ? newMenu.parentNode
+        : oldMenu ? oldMenu.parentNode
+        : document.querySelector('ytmusic-player-bar .middle-controls-buttons');
     if (!targetParent) return;
 
     const container = document.createElement('div');
@@ -249,7 +268,8 @@ function injectButtons() {
         if (song) addToBlockList({ title: song.title, artist: song.artistLine }, 'blockedTracks');
     }));
 
-    if (threeDots && threeDots.nextSibling) targetParent.insertBefore(container, threeDots.nextSibling);
+    if (newMenu) targetParent.insertBefore(container, newMenu);
+    else if (oldMenu && oldMenu.nextSibling) targetParent.insertBefore(container, oldMenu.nextSibling);
     else targetParent.appendChild(container);
 }
 
@@ -278,7 +298,7 @@ async function init() {
         try { chrome.runtime.sendMessage({ type: 'sync-ai' }); } catch (e) { }
     }
 
-    const playerBar = await waitForElement('ytmusic-player-bar');
+    const playerBar = await waitForElement(SEL.bar);
     injectButtons();
     checkCurrentSong();
 

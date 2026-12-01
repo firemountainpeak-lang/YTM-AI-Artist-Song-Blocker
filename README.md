@@ -6,6 +6,7 @@ New in V1.5
 * **Allow list:** a new **Allow** tab for real artists who share a name with an AI act.
 * **Exact artist matching** for the AI list, including collaborations ("Real Band & AI Artist").
 * The AI list is cached locally and refreshed twice a day in the background.
+* **Works with the new YouTube Music player bar** (late 2026 redesign) as well as the old one. The 🚫 buttons now sit next to like/dislike.
 
 New in V1.3
 
